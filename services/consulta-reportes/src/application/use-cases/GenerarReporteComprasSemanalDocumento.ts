@@ -11,7 +11,7 @@
 // estación que falla (Postgres, S3, EventBridge) no debe tumbar el reporte
 // de las demás -- se loguea y se sigue.
 //
-// Siempre genera y publica, aunque `obtenerVolumenesPorProducto` devuelva
+// Siempre genera y publica, aunque `obtenerComprasDetalle` devuelva
 // `[]` (semana sin compras de combustible) -- decisión de Jorge, ver nota
 // de cabecera del puerto de query.
 
@@ -51,7 +51,7 @@ export class GenerarReporteComprasSemanalDocumento {
   }
 
   private async generarYNotificarUnaEstacion(estacionId: string, estacionCodigo: string, fechaInicio: string, fechaFin: string): Promise<void> {
-    const items = await this.repo.obtenerVolumenesPorProducto(estacionCodigo, fechaInicio, fechaFin);
+    const items = await this.repo.obtenerComprasDetalle(estacionCodigo, fechaInicio, fechaFin);
     const buffer = await this.renderer.renderizarExcel({ estacionCodigo, fechaInicio, fechaFin, items });
     const key = construirKeyDocumentoComprasSemanal(estacionCodigo, fechaInicio, fechaFin);
     await this.storage.subir({ buffer, key, contentType: CONTENT_TYPE });

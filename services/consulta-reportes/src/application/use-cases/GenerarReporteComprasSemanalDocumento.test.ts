@@ -5,21 +5,38 @@
 import { GenerarReporteComprasSemanalDocumento } from './GenerarReporteComprasSemanalDocumento';
 import type {
   EstacionActivaDTO,
-  ReporteComprasSemanalItemDTO,
+  ReporteComprasSemanalCompraDTO,
   ReporteComprasSemanalQueryRepository,
 } from '../ports/ReporteComprasSemanalQueryRepository';
 import type { ReporteComprasSemanalRendererPort } from '../ports/ReporteComprasSemanalDocumentoPorts';
 import type { DocumentoStoragePort } from '../ports/ReporteDiaDocumentoPorts';
 import type { EventPublisherPort, ReporteComprasSemanalRegistradoEvent } from '../ports/EventPublisherPort';
 
+function compraValida(overrides: Partial<ReporteComprasSemanalCompraDTO> = {}): ReporteComprasSemanalCompraDTO {
+  return {
+    producto: 'Diésel',
+    proveedor: 'PETROLEOS DEL PERU - PETROPERU S.A.',
+    fecha: '2026-10-07',
+    cantidad: 5000,
+    costoUnitario: 17.04,
+    costoTotal: 85200,
+    numeroGuia: null,
+    numeroComprobante: 'FE66-0422880',
+    numeroAutorizacionScop: '12772517565',
+    placa: 'PET3F863',
+    terminalAbastecimiento: '5201 TERMINAL CALLAO',
+    ...overrides,
+  };
+}
+
 class RepoFake implements ReporteComprasSemanalQueryRepository {
   public estaciones: EstacionActivaDTO[] = [];
-  public volumenesPorEstacion: Record<string, ReporteComprasSemanalItemDTO[]> = {};
-  public llamadasObtenerVolumenes: { estacionCodigo: string; fechaInicio: string; fechaFin: string }[] = [];
+  public comprasPorEstacion: Record<string, ReporteComprasSemanalCompraDTO[]> = {};
+  public llamadasObtenerCompras: { estacionCodigo: string; fechaInicio: string; fechaFin: string }[] = [];
 
-  async obtenerVolumenesPorProducto(estacionCodigo: string, fechaInicio: string, fechaFin: string): Promise<readonly ReporteComprasSemanalItemDTO[]> {
-    this.llamadasObtenerVolumenes.push({ estacionCodigo, fechaInicio, fechaFin });
-    return this.volumenesPorEstacion[estacionCodigo] ?? [];
+  async obtenerComprasDetalle(estacionCodigo: string, fechaInicio: string, fechaFin: string): Promise<readonly ReporteComprasSemanalCompraDTO[]> {
+    this.llamadasObtenerCompras.push({ estacionCodigo, fechaInicio, fechaFin });
+    return this.comprasPorEstacion[estacionCodigo] ?? [];
   }
 
   async listarEstacionesActivas(): Promise<readonly EstacionActivaDTO[]> {
@@ -28,14 +45,14 @@ class RepoFake implements ReporteComprasSemanalQueryRepository {
 }
 
 class RendererFake implements ReporteComprasSemanalRendererPort {
-  public llamadas: { estacionCodigo: string; fechaInicio: string; fechaFin: string; items: readonly ReporteComprasSemanalItemDTO[] }[] = [];
+  public llamadas: { estacionCodigo: string; fechaInicio: string; fechaFin: string; items: readonly ReporteComprasSemanalCompraDTO[] }[] = [];
   fallarEn: string | null = null;
 
   async renderizarExcel(params: {
     estacionCodigo: string;
     fechaInicio: string;
     fechaFin: string;
-    items: readonly ReporteComprasSemanalItemDTO[];
+    items: readonly ReporteComprasSemanalCompraDTO[];
   }): Promise<Buffer> {
     if (params.estacionCodigo === this.fallarEn) {
       throw new Error('fallo simulado de renderizado');
@@ -71,7 +88,7 @@ describe('GenerarReporteComprasSemanalDocumento', () => {
   it('genera, sube y publica el evento para cada estación activa, con fechaFin = fechaInicio + 6 días', async () => {
     const repo = new RepoFake();
     repo.estaciones = [{ id: 'id-chancayllo', codigo: 'CHANCAYLLO' }];
-    repo.volumenesPorEstacion.CHANCAYLLO = [{ producto: 'Diésel', volumen: 5000 }];
+    repo.comprasPorEstacion.CHANCAYLLO = [compraValida()];
     const renderer = new RendererFake();
     const storage = new StorageFake();
     const eventos = new EventosFake();
@@ -79,7 +96,7 @@ describe('GenerarReporteComprasSemanalDocumento', () => {
 
     await caso.ejecutar('2026-10-05');
 
-    expect(repo.llamadasObtenerVolumenes).toEqual([{ estacionCodigo: 'CHANCAYLLO', fechaInicio: '2026-10-05', fechaFin: '2026-10-11' }]);
+    expect(repo.llamadasObtenerCompras).toEqual([{ estacionCodigo: 'CHANCAYLLO', fechaInicio: '2026-10-05', fechaFin: '2026-10-11' }]);
     expect(renderer.llamadas).toHaveLength(1);
     expect(storage.subidas).toContainEqual({
       key: 'reportes-semanal/reporte_compras_semanal_CHANCAYLLO_2026-10-05_2026-10-11.xlsx',

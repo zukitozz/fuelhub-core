@@ -18,12 +18,21 @@
 // `ProcesarFacturaProveedorCorreo.ts` al insertar, matcheado o no contra el
 // catálogo) -- mismo criterio que ya usa `PostgresCompraIngestaRepository.ts`
 // para listar/leer compras.
+//
+// v1.90 -- `obtenerComprasDetalle` reemplaza a `obtenerVolumenesPorProducto`:
+// ya no agrega con `GROUP BY`/`SUM`, devuelve una fila por compra con el
+// mismo set de columnas que `SELECT_COMPRA` (PostgresCompraIngestaRepository.ts)
+// menos `id`/`categoria`/`producto_id`/`codigo_estacion`/`estado` (no le
+// sirven a quien lee el Excel -- `estado` ya está filtrado a ACTIVO en el
+// WHERE). Mapeo de fila idéntico al de `mapearFilaCompra` -- numeric de
+// Postgres vuelve como string via RDS Data API `formatRecordsAs: 'JSON'`,
+// hay que `Number(...)` cada campo numérico.
 
 import { ExecuteStatementCommand, RDSDataClient, type SqlParameter } from '@aws-sdk/client-rds-data';
 import { conReintentoSiDbEstaResumiendo } from '@fuelhub/shared-kernel';
 import type {
   EstacionActivaDTO,
-  ReporteComprasSemanalItemDTO,
+  ReporteComprasSemanalCompraDTO,
   ReporteComprasSemanalQueryRepository,
 } from '../../application/ports/ReporteComprasSemanalQueryRepository';
 
@@ -33,16 +42,21 @@ export interface AuroraDataApiConfig {
   readonly database: string;
 }
 
+function textoOpcional(valor: unknown): string | null {
+  return valor === null || valor === undefined ? null : String(valor);
+}
+
 export class PostgresReporteComprasSemanalQueryRepository implements ReporteComprasSemanalQueryRepository {
   constructor(private readonly client: RDSDataClient, private readonly config: AuroraDataApiConfig) {}
 
-  async obtenerVolumenesPorProducto(
+  async obtenerComprasDetalle(
     estacionCodigo: string,
     fechaInicio: string,
     fechaFin: string
-  ): Promise<readonly ReporteComprasSemanalItemDTO[]> {
+  ): Promise<readonly ReporteComprasSemanalCompraDTO[]> {
     const filas = await this.ejecutar(
-      `SELECT c.producto_nombre AS producto, SUM(COALESCE(c.cantidad, 0)) AS volumen
+      `SELECT c.producto_nombre, c.proveedor, c.fecha, c.cantidad, c.costo_unitario, c.costo_total,
+              c.numero_guia, c.numero_comprobante, c.numero_autorizacion_scop, c.placa, c.terminal_abastecimiento
        FROM compras c
        JOIN estaciones e ON e.id = c.estacion_id
        WHERE e.codigo = :estacionCodigo
@@ -50,8 +64,7 @@ export class PostgresReporteComprasSemanalQueryRepository implements ReporteComp
          AND c.categoria = CAST(:categoria AS categoria_producto)
          AND c.fecha >= CAST(:fechaInicio AS date)
          AND c.fecha < CAST(:fechaFin AS date) + INTERVAL '1 day'
-       GROUP BY c.producto_nombre
-       ORDER BY c.producto_nombre`,
+       ORDER BY c.fecha`,
       [
         { name: 'estacionCodigo', value: { stringValue: estacionCodigo } },
         { name: 'estado', value: { stringValue: 'ACTIVO' } },
@@ -60,7 +73,19 @@ export class PostgresReporteComprasSemanalQueryRepository implements ReporteComp
         { name: 'fechaFin', value: { stringValue: fechaFin } },
       ]
     );
-    return filas.map((fila) => ({ producto: String(fila.producto), volumen: Number(fila.volumen) }));
+    return filas.map((fila) => ({
+      producto: String(fila.producto_nombre),
+      proveedor: String(fila.proveedor),
+      fecha: String(fila.fecha).slice(0, 10),
+      cantidad: Number(fila.cantidad),
+      costoUnitario: Number(fila.costo_unitario),
+      costoTotal: Number(fila.costo_total),
+      numeroGuia: textoOpcional(fila.numero_guia),
+      numeroComprobante: textoOpcional(fila.numero_comprobante),
+      numeroAutorizacionScop: textoOpcional(fila.numero_autorizacion_scop),
+      placa: textoOpcional(fila.placa),
+      terminalAbastecimiento: textoOpcional(fila.terminal_abastecimiento),
+    }));
   }
 
   async listarEstacionesActivas(): Promise<readonly EstacionActivaDTO[]> {
