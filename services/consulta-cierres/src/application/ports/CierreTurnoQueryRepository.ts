@@ -23,6 +23,8 @@ export interface FiltrosCierreTurno {
   /** Filtra por `empleado.codigo` — habilita "quiénes trabajaron el día X" (sección 3.4). */
   readonly usuarioCodigo?: string;
   readonly estado: EstadoCierre;
+  /** v1.91 -- solo los turnos vinculados a este cierre de día (UUID ya validado por el caso de uso). */
+  readonly cierreDiaId?: string;
 }
 
 export interface CierreTurnoQueryRepository {

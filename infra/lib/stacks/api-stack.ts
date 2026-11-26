@@ -386,6 +386,16 @@ export class ApiStack extends Stack {
       environment: AURORA_ENV,
     });
 
+    // v1.91 -- GET /cierres-dia/{id}: mismo Lambda (reusa `fn`), segunda ruta.
+    new AuthenticatedEndpoint(this, 'ConsultaCierreDiaDetalle', {
+      api,
+      authorizer,
+      resource: cierresDia.addResource('{id}'),
+      method: 'GET',
+      fn: consultaCierreTurnoDetalle.fn,
+      requiredScope: 'fuelhub-api/cierres.read',
+    });
+
     // --- admin-tanques: GET /tanques + PUT /tanques/{id} ------------------------
     // Sin alta vía API (sección 3.8.4) — solo consulta y reasignación.
 

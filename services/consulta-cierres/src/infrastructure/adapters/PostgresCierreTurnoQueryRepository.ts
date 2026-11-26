@@ -38,7 +38,8 @@ export class PostgresCierreTurnoQueryRepository implements CierreTurnoQueryRepos
     const sqlDatos = `
       SELECT ct.id, e.codigo AS codigo_estacion, ct.isla, ct.turno, ct.fecha_negocio,
              ct.fecha_inicio, ct.fecha, ct.total, ct.estado,
-             u.usuario AS empleado_codigo, u.nombre AS empleado_nombre, ct.recibido_en
+             u.usuario AS empleado_codigo, u.nombre AS empleado_nombre, ct.recibido_en,
+             ct.cierre_dia_id
       FROM cierres_turno ct
       JOIN estaciones e ON e.id = ct.estacion_id
       LEFT JOIN usuarios u ON u.id = ct.usuario_id
@@ -117,6 +118,10 @@ function construirWhere(filtros: FiltrosCierreTurno): { whereSql: string; parame
     condiciones.push('ct.turno = :turno');
     parameters.push(param('turno', filtros.turno));
   }
+  if (filtros.cierreDiaId) {
+    condiciones.push('ct.cierre_dia_id = CAST(:cierreDiaId AS uuid)');
+    parameters.push(param('cierreDiaId', filtros.cierreDiaId));
+  }
   if (filtros.usuarioCodigo) {
     condiciones.push('u.usuario = :usuarioCodigo');
     parameters.push(param('usuarioCodigo', filtros.usuarioCodigo));
@@ -147,5 +152,6 @@ function mapearFila(fila: Record<string, unknown>): CierreTurnoResumenDTO {
     estado: fila.estado as CierreTurnoResumenDTO['estado'],
     empleado: { codigo: String(fila.empleado_codigo ?? ''), nombre: String(fila.empleado_nombre ?? '') },
     recibidoEn: String(fila.recibido_en),
+    cierreDiaId: fila.cierre_dia_id === null || fila.cierre_dia_id === undefined ? null : String(fila.cierre_dia_id),
   };
 }

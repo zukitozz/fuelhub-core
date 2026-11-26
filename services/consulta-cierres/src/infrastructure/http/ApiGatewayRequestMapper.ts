@@ -24,6 +24,7 @@ export function mapListarCierresTurnoQuery(event: ApiGatewayEventLike): ListarCi
     turno: qs.turno,
     usuarioCodigo: qs.usuarioCodigo,
     estado: qs.estado,
+    cierreDiaId: qs.cierreDiaId,
     page: qs.page,
     pageSize: qs.pageSize,
   };

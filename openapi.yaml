@@ -330,6 +330,16 @@ components:
         recibidoEn:
           type: string
           format: date-time
+        cierreDiaId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            v1.91 — cierre de día al que pertenece el turno; `null` mientras no
+            exista un cierre de día que lo incluya. El vínculo turno↔día es SOLO
+            este campo: `fechaNegocio` del turno es la fecha con la que se envió
+            y puede NO coincidir con la `fechaNegocio` del cierre de día al que
+            pertenece (p. ej. un turno de noche que empezó el día anterior).
 
     CierreTurnoDetalleCompleto:
       description: Forma completa usada en GET /cierres-turno/{id}.
@@ -337,10 +347,6 @@ components:
         - $ref: '#/components/schemas/CierreTurnoResumen'
         - type: object
           properties:
-            cierreDiaId:
-              type: string
-              format: uuid
-              nullable: true
             facturasEmitidas:
               type: integer
             clienteOrigen:
@@ -421,6 +427,23 @@ components:
         recibidoEn:
           type: string
           format: date-time
+
+    CierreDiaDetalleCompleto:
+      description: Forma completa usada en GET /cierres-dia/{id} (v1.91).
+      allOf:
+        - $ref: '#/components/schemas/CierreDiaResumen'
+        - type: object
+          properties:
+            turnos:
+              type: array
+              items:
+                $ref: '#/components/schemas/CierreTurnoDetalleCompleto'
+            sumaTurnosActivos:
+              type: number
+              description: Suma de `total` de los turnos vinculados en estado ACTIVO.
+            diferencia:
+              type: number
+              description: "`total` del cierre de día menos `sumaTurnosActivos`, 2 decimales. Distinto de 0 = descuadre."
 
     CompraDestino:
       type: object
@@ -1044,6 +1067,17 @@ paths:
             type: string
             enum: [ACTIVO, ANULADO]
             default: ACTIVO
+        - name: cierreDiaId
+          in: query
+          required: false
+          description: >
+            v1.91 — solo los turnos vinculados a ese cierre de día. Es la forma
+            directa de obtener los turnos que componen un cierre de día; no
+            requiere ventana de fechas (la `fechaNegocio` de un turno puede ser
+            distinta a la del cierre de día al que pertenece). UUID inválido → 400.
+          schema:
+            type: string
+            format: uuid
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -1168,6 +1202,42 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /cierres-dia/{id}:
+    get:
+      tags: [cierres-dia]
+      summary: Detalle de un cierre de día con los turnos que tiene vinculados
+      description: >
+        v1.91 — devuelve el resumen del cierre de día más `turnos[]` (cada
+        uno con `pagos[]` y `detalle[]` completos, mismo schema que `GET
+        /cierres-turno/{id}`), según `cierres_turno.cierre_dia_id`. También
+        trae `sumaTurnosActivos` y `diferencia` (`total` del cierre de día
+        menos esa suma) para detectar descuadres: el `total` del cierre de
+        día lo envía el cliente en `POST /cierres-dia` y el servidor no lo
+        valida contra los turnos. `turnos[]` incluye cualquier estado, pero
+        `sumaTurnosActivos` solo cuenta los ACTIVO. Lambda `consulta-cierre-detalle`.
+      operationId: obtenerCierreDia
+      x-required-scope: fuelhub-api/cierres.read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Detalle del cierre de día.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CierreDiaDetalleCompleto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /compras:
     post:

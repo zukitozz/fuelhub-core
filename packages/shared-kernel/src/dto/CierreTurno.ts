@@ -66,6 +66,8 @@ export interface CierreTurnoResumenDTO {
   readonly estado: EstadoCierre;
   readonly empleado: Empleado;
   readonly recibidoEn: string;
+  /** v1.91 -- id del cierre de día al que pertenece el turno; `null` hasta que se registra un cierre de día que lo incluya. El vínculo es SOLO este campo: `fechaNegocio` del turno puede no coincidir con la del cierre de día. */
+  readonly cierreDiaId: string | null;
 }
 
 /**
@@ -75,7 +77,6 @@ export interface CierreTurnoResumenDTO {
  * en la respuesta 201/200).
  */
 export interface CierreTurnoDetalleDTO extends CierreTurnoResumenDTO {
-  readonly cierreDiaId: string | null;
   readonly facturasEmitidas: number;
   readonly clienteOrigen: string;
   readonly pagos: readonly Pago[];

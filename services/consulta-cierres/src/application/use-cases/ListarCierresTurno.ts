@@ -23,6 +23,7 @@ export interface ListarCierresTurnoQuery {
   readonly turno?: string;
   readonly usuarioCodigo?: string;
   readonly estado?: string;
+  readonly cierreDiaId?: string;
   readonly page?: string;
   readonly pageSize?: string;
 }
@@ -45,6 +46,7 @@ export class ListarCierresTurno {
 
     const turno = validarTurno(query.turno);
     const estado = validarEstado(query.estado);
+    const cierreDiaId = validarCierreDiaId(query.cierreDiaId);
     const paginacion = normalizarPaginacion(query.page, query.pageSize);
 
     const resultado = await this.repo.listar(
@@ -55,6 +57,7 @@ export class ListarCierresTurno {
         turno,
         usuarioCodigo: query.usuarioCodigo,
         estado,
+        cierreDiaId,
       },
       paginacion
     );
@@ -74,6 +77,18 @@ function validarTurno(valor?: string): Turno | undefined {
     ]);
   }
   return valor as Turno;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function validarCierreDiaId(valor?: string): string | undefined {
+  if (valor === undefined || valor === '') return undefined;
+  if (!UUID_REGEX.test(valor)) {
+    throw new ParametrosInvalidosError('Parámetro "cierreDiaId" inválido.', [
+      { field: 'cierreDiaId', issue: 'debe ser un UUID' },
+    ]);
+  }
+  return valor.toLowerCase();
 }
 
 function validarEstado(valor?: string): EstadoCierre {
